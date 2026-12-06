@@ -83,7 +83,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: arduino/setup-task@v2
+      - uses: arduino/setup-task@v3
 
       # Cache NuGet packages to speed up builds
       - uses: actions/cache@v6
