@@ -5,14 +5,23 @@ using StackExchange.Redis;
 
 namespace LeaderElection.Redis;
 
+/// <summary>
+/// Builder for configuring Redis leader election services.
+/// </summary>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="RedisSettings"/>.</param>
 public sealed record ServiceBuilder(
     string? ServiceKey,
     OptionsBuilder<RedisSettings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering Redis leader election services.
+/// </summary>
 public static class RedisServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddRedisLeaderElectionInternal" />
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="configureOptions">An action to configure the <see cref="RedisSettings"/>
     /// used by the Leader Election.</param>
     public static IServiceCollection AddRedisLeaderElection(
@@ -21,6 +30,7 @@ public static class RedisServiceBuilderExtensions
     ) => services.AddRedisLeaderElection(builder => builder.WithSettings(configureOptions));
 
     /// <inheritdoc cref="AddRedisLeaderElectionInternal" />
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="options">The <see cref="RedisSettings"/> used by the Leader Election.</param>
     public static IServiceCollection AddRedisLeaderElection(
         this IServiceCollection services,
@@ -66,40 +76,35 @@ public static class RedisServiceBuilderExtensions
         // creates a new instance of the RedisLeaderElection for each unique
         // service key, using the corresponding settings and Redis connection multiplexer.
         // Note: AddKeyedSingleton(serviceKey: null) is the same as AddSingleton().
-        services.AddKeyedSingleton(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<RedisSettings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<RedisSettings>>()
+                .Get(key as string);
 
-                // Note: We must resolve the connection multiplexer here. If we don't do it now
-                // and the factory resolves it from DI, then the connection multiplexer will be
-                // disposed before the LeaderElection resulting in a crash.
-                var connectionMultiplexer =
-                    (
-                        settings.ConnectionMultiplexerFactory
-                        ?? throw new InvalidOperationException(
-                            "ConnectionMultiplexerFactory must be specified in settings."
-                        )
-                    ).Invoke(settings)
-                    ?? throw new InvalidOperationException(
-                        "ConnectionMultiplexerFactory returned null."
-                    );
-
-                // create a new instance...
-                return ActivatorUtilities.CreateInstance<RedisLeaderElection>(
-                    sp,
-                    settings,
-                    connectionMultiplexer
+            // Note: We must resolve the connection multiplexer here. If we don't do it now
+            // and the factory resolves it from DI, then the connection multiplexer will be
+            // disposed before the LeaderElection resulting in a crash.
+            var connectionMultiplexer = (
+                settings.ConnectionMultiplexerFactory
+                ?? throw new InvalidOperationException(
+                    "ConnectionMultiplexerFactory must be specified in settings."
+                )
+            ).Invoke(settings)
+                ?? throw new InvalidOperationException(
+                    "ConnectionMultiplexerFactory returned null."
                 );
-            }
-        );
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) => sp.GetRequiredKeyedService<RedisLeaderElection>(key)
+            // create a new instance...
+            return ActivatorUtilities.CreateInstance<RedisLeaderElection>(
+                sp,
+                settings,
+                connectionMultiplexer
+            );
+        });
+
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+            sp.GetRequiredKeyedService<RedisLeaderElection>(key)
         );
 
         // Invoke builder action to allow user to specify a connection multiplexer

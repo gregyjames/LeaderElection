@@ -6,11 +6,19 @@ using Microsoft.Extensions.Options;
 
 namespace LeaderElection.BlobStorage;
 
+/// <summary>
+/// Builder for configuring Blob Storage leader election services.
+/// </summary>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="BlobStorageSettings"/>.</param>
 public sealed record ServiceBuilder(
     string? ServiceKey,
     OptionsBuilder<BlobStorageSettings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering Blob Storage leader election services.
+/// </summary>
 public static class BlobStorageServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddBlobStorageLeaderElectionInternal" />
@@ -19,6 +27,7 @@ public static class BlobStorageServiceBuilderExtensions
     /// default BlobServiceClient factory (uses the ConnectionString setting
     /// if specified, otherwise it will use the registered BlobServiceClient).
     /// </remarks>
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="configureOptions">An action to configure the
     /// <see cref="BlobStorageSettings"/> used by the Leader Election.</param>
     public static IServiceCollection AddBlobStorageLeaderElection(
@@ -32,6 +41,7 @@ public static class BlobStorageServiceBuilderExtensions
     /// default BlobServiceClient factory (uses the ConnectionString setting
     /// if specified, otherwise it will use the registered BlobServiceClient).
     /// </remarks>
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="options">The <see cref="BlobStorageSettings"/> instance to use for
     /// configuration.</param>
     public static IServiceCollection AddBlobStorageLeaderElection(
@@ -45,6 +55,7 @@ public static class BlobStorageServiceBuilderExtensions
     /// default BlobServiceClient factory (uses the ConnectionString setting
     /// if specified, otherwise it will use the registered BlobServiceClient).
     /// </remarks>
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="endpoint">The Blob Storage endpoint. <see cref="DefaultAzureCredential"/>
     /// will be used for authentication.</param>
     /// <param name="options">The <see cref="BlobStorageSettings"/> instance to use
@@ -102,22 +113,18 @@ public static class BlobStorageServiceBuilderExtensions
         // creates a new instance of the BlobStorageLeaderElection for each unique
         // service key, using the corresponding settings and blob client factory.
         // Note: AddKeyedSingleton(serviceKey: null) is the same as AddSingleton().
-        services.AddKeyedSingleton(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<BlobStorageSettings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<BlobStorageSettings>>()
+                .Get(key as string);
 
-                // create a new instance...
-                return ActivatorUtilities.CreateInstance<BlobStorageLeaderElection>(sp, settings);
-            }
-        );
+            // create a new instance...
+            return ActivatorUtilities.CreateInstance<BlobStorageLeaderElection>(sp, settings);
+        });
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) => sp.GetRequiredKeyedService<BlobStorageLeaderElection>(key)
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+            sp.GetRequiredKeyedService<BlobStorageLeaderElection>(key)
         );
 
         // Invoke builder action to allow user to specify a blob client
@@ -325,8 +332,7 @@ public static class BlobStorageServiceBuilderExtensions
         CancellationToken ct
     )
     {
-        var bsc =
-            (serviceKey != null ? sp.GetKeyedService<BlobServiceClient>(serviceKey) : null)
+        var bsc = (serviceKey != null ? sp.GetKeyedService<BlobServiceClient>(serviceKey) : null)
             ?? sp.GetRequiredService<BlobServiceClient>();
         return CreateBlobClient(bsc, settings, ct);
     }

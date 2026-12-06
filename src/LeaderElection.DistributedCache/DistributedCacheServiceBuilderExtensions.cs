@@ -5,33 +5,41 @@ using Microsoft.Extensions.Options;
 
 namespace LeaderElection.DistributedCache;
 
+/// <summary>
+/// Builder for configuring DistributedCache leader election services.
+/// </summary>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="DistributedCacheSettings"/>.</param>
 public sealed record ServiceBuilder(
     string? ServiceKey,
     OptionsBuilder<DistributedCacheSettings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering DistributedCache leader election services.
+/// </summary>
 public static class DistributedCacheServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddDistributedCacheLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="configureOptions">Action to configure the DistributedCacheSettings</param>
     public static IServiceCollection AddDistributedCacheLeaderElection(
         this IServiceCollection services,
         Action<DistributedCacheSettings> configureOptions
     ) =>
-        AddDistributedCacheLeaderElectionInternal(
-            services,
-            builder => builder.WithSettings(configureOptions)
+        AddDistributedCacheLeaderElectionInternal(services, builder =>
+            builder.WithSettings(configureOptions)
         );
 
     /// <inheritdoc cref="AddDistributedCacheLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="options">DistributedCacheSettings instance to use for configuration</param>
     public static IServiceCollection AddDistributedCacheLeaderElection(
         this IServiceCollection services,
         DistributedCacheSettings options
     ) =>
-        AddDistributedCacheLeaderElectionInternal(
-            services,
-            builder => builder.WithSettings(opts => DistributedCacheSettings.Copy(options, opts))
+        AddDistributedCacheLeaderElectionInternal(services, builder =>
+            builder.WithSettings(opts => DistributedCacheSettings.Copy(options, opts))
         );
 
     /// <inheritdoc cref="AddDistributedCacheLeaderElectionInternal"/>
@@ -62,34 +70,30 @@ public static class DistributedCacheServiceBuilderExtensions
             DistributedCacheSettingsValidator
         >(serviceKey);
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<DistributedCacheSettings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<DistributedCacheSettings>>()
+                .Get(key as string);
 
-                // Note: We must resolve the cache here. If we don't do it now
-                // and the factory resolves it from DI, then the cache (or its dependencies)
-                // may be disposed before the LeaderElection resulting in a crash.
-                var cache =
-                    (
-                        settings.CacheFactory
-                        ?? throw new InvalidOperationException(
-                            "CacheFactory must be specified in settings."
-                        )
-                    ).Invoke(settings)
-                    ?? throw new InvalidOperationException("CacheFactory returned null.");
+            // Note: We must resolve the cache here. If we don't do it now
+            // and the factory resolves it from DI, then the cache (or its dependencies)
+            // may be disposed before the LeaderElection resulting in a crash.
+            var cache = (
+                settings.CacheFactory
+                ?? throw new InvalidOperationException(
+                    "CacheFactory must be specified in settings."
+                )
+            ).Invoke(settings)
+                ?? throw new InvalidOperationException("CacheFactory returned null.");
 
-                // create instance
-                return ActivatorUtilities.CreateInstance<DistributedCacheLeaderElection>(
-                    sp,
-                    settings,
-                    cache
-                );
-            }
-        );
+            // create instance
+            return ActivatorUtilities.CreateInstance<DistributedCacheLeaderElection>(
+                sp,
+                settings,
+                cache
+            );
+        });
 
         builder.Invoke(new ServiceBuilder(serviceKey, configBuilder));
 

@@ -4,6 +4,9 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace LeaderElection.FusionCache;
 
+/// <summary>
+/// Leader Election implementation that uses FusionCache.
+/// </summary>
 public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheSettings>
 {
     private readonly IFusionCache _cache;
@@ -13,6 +16,13 @@ public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheS
     private bool IsLockOwner =>
         _lockOwnedUntil.HasValue && _timeProvider.GetUtcNow() < _lockOwnedUntil.Value;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FusionCacheLeaderElection"/> class.
+    /// </summary>
+    /// <param name="settings">The FusionCache leader election settings.</param>
+    /// <param name="cache">The FusionCache instance.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public FusionCacheLeaderElection(
         FusionCacheSettings settings,
         IFusionCache cache,
@@ -25,6 +35,7 @@ public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheS
         _cache = cache;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -92,6 +103,7 @@ public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheS
         }
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -168,6 +180,7 @@ public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheS
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (!IsLockOwner)
@@ -239,6 +252,7 @@ public partial class FusionCacheLeaderElection : LeaderElectionBase<FusionCacheS
         return options;
     }
 
+    /// <inheritdoc />
     protected override ValueTask ResetLeadershipAsync()
     {
         _lockOwnedUntil = null;

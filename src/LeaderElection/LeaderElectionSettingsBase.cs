@@ -2,6 +2,9 @@ using System.ComponentModel.DataAnnotations;
 
 namespace LeaderElection;
 
+/// <summary>
+/// Base configuration settings for leader election implementations.
+/// </summary>
 public class LeaderElectionSettingsBase
 {
     /// <summary>

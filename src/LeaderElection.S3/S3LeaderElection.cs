@@ -6,12 +6,22 @@ using Minio.Exceptions;
 
 namespace LeaderElection.S3;
 
+/// <summary>
+/// Leader Election implementation that uses S3-compatible object storage and conditional PUT operations (ETags).
+/// </summary>
 public sealed partial class S3LeaderElection : LeaderElectionBase<S3Settings>
 {
     private readonly IMinioClient _client;
     private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
     private string? _lastEtag;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="S3LeaderElection"/> class.
+    /// </summary>
+    /// <param name="settings">The S3 leader election settings.</param>
+    /// <param name="client">The MinIO/S3 client.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public S3LeaderElection(
         S3Settings settings,
         IMinioClient client,
@@ -24,6 +34,7 @@ public sealed partial class S3LeaderElection : LeaderElectionBase<S3Settings>
         _client = client;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -97,6 +108,7 @@ public sealed partial class S3LeaderElection : LeaderElectionBase<S3Settings>
         }
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -168,6 +180,7 @@ public sealed partial class S3LeaderElection : LeaderElectionBase<S3Settings>
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (_lastEtag == null)
@@ -234,6 +247,7 @@ public sealed partial class S3LeaderElection : LeaderElectionBase<S3Settings>
         }
     }
 
+    /// <inheritdoc />
     protected override ValueTask ResetLeadershipAsync()
     {
         _lastEtag = null;

@@ -6,25 +6,34 @@ using Npgsql;
 
 namespace LeaderElection.Postgres;
 
+/// <summary>
+/// Builder for configuring PostgreSQL leader election services.
+/// </summary>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="PostgresSettings"/>.</param>
 public sealed record ServiceBuilder(
     string? ServiceKey,
     OptionsBuilder<PostgresSettings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering PostgreSQL leader election services.
+/// </summary>
 public static class PostgresServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddPostgresLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="configureOptions">Action to configure the PostgresSettings</param>
     public static IServiceCollection AddPostgresLeaderElection(
         this IServiceCollection services,
         Action<PostgresSettings> configureOptions
     ) =>
-        AddPostgresLeaderElectionInternal(
-            services,
-            builder => builder.WithSettings(configureOptions)
+        AddPostgresLeaderElectionInternal(services, builder =>
+            builder.WithSettings(configureOptions)
         );
 
     /// <inheritdoc cref="AddPostgresLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="options">PostgresSettings instance to use for configuration</param>
     public static IServiceCollection AddPostgresLeaderElection(
         this IServiceCollection services,
@@ -61,38 +70,33 @@ public static class PostgresServiceBuilderExtensions
 
         services.AddTransient<DataSourceCreator>();
 
-        services.AddKeyedSingleton<PostgresLeaderElection>(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<PostgresSettings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton<PostgresLeaderElection>(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<PostgresSettings>>()
+                .Get(key as string);
 
-                // Note: We must resolve the DataSource here. If we don't do it now
-                // and the factory resolves it from DI later, then the DataSource
-                // may be disposed before the LeaderElection resulting in a crash.
-                var datasource =
-                    (
-                        settings.DataSourceFactory
-                        ?? throw new InvalidOperationException(
-                            "DataSourceFactory must be specified in settings."
-                        )
-                    ).Invoke(settings)
-                    ?? throw new InvalidOperationException("DataSourceFactory returned null.");
+            // Note: We must resolve the DataSource here. If we don't do it now
+            // and the factory resolves it from DI later, then the DataSource
+            // may be disposed before the LeaderElection resulting in a crash.
+            var datasource = (
+                settings.DataSourceFactory
+                ?? throw new InvalidOperationException(
+                    "DataSourceFactory must be specified in settings."
+                )
+            ).Invoke(settings)
+                ?? throw new InvalidOperationException("DataSourceFactory returned null.");
 
-                // create instance
-                return ActivatorUtilities.CreateInstance<PostgresLeaderElection>(
-                    sp,
-                    settings,
-                    datasource
-                );
-            }
-        );
+            // create instance
+            return ActivatorUtilities.CreateInstance<PostgresLeaderElection>(
+                sp,
+                settings,
+                datasource
+            );
+        });
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) => sp.GetRequiredKeyedService<PostgresLeaderElection>(key)
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+            sp.GetRequiredKeyedService<PostgresLeaderElection>(key)
         );
 
         builder.Invoke(new ServiceBuilder(serviceKey, configBuilder));

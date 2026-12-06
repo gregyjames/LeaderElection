@@ -4,6 +4,9 @@ using System.Data;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
+/// <summary>
+/// Leader Election implementation that uses PostgreSQL session-level advisory locks.
+/// </summary>
 public sealed partial class PostgresLeaderElection : LeaderElectionBase<PostgresSettings>
 {
     private readonly NpgsqlDataSource _dataSource;
@@ -12,6 +15,13 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
     // for testing purposes, expose the process ID of the connection holding the lock (if any)
     internal int? ConnectionProcessId => _connection?.ProcessID;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PostgresLeaderElection"/> class.
+    /// </summary>
+    /// <param name="options">The PostgreSQL leader election settings.</param>
+    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public PostgresLeaderElection(
         PostgresSettings options,
         NpgsqlDataSource dataSource,
@@ -66,6 +76,7 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
         }
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -139,6 +150,7 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -186,6 +198,7 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (_connection == null)
@@ -232,6 +245,7 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
         }
     }
 
+    /// <inheritdoc />
     protected override async ValueTask ResetLeadershipAsync()
     {
         var connection = Interlocked.Exchange(ref _connection, null);

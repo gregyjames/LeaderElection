@@ -5,33 +5,41 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace LeaderElection.FusionCache;
 
+/// <summary>
+/// Builder for configuring FusionCache leader election services.
+/// </summary>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="FusionCacheSettings"/>.</param>
 public sealed record ServiceBuilder(
     string? ServiceKey,
     OptionsBuilder<FusionCacheSettings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering FusionCache leader election services.
+/// </summary>
 public static class FusionCacheServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddFusionCacheLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="configureOptions">Action to configure the FusionCacheSettings</param>
     public static IServiceCollection AddFusionCacheLeaderElection(
         this IServiceCollection services,
         Action<FusionCacheSettings> configureOptions
     ) =>
-        AddFusionCacheLeaderElectionInternal(
-            services,
-            builder => builder.WithSettings(configureOptions)
+        AddFusionCacheLeaderElectionInternal(services, builder =>
+            builder.WithSettings(configureOptions)
         );
 
     /// <inheritdoc cref="AddFusionCacheLeaderElectionInternal"/>
+    /// <param name="services">The service collection.</param>
     /// <param name="options">FusionCacheSettings instance to use for configuration</param>
     public static IServiceCollection AddFusionCacheLeaderElection(
         this IServiceCollection services,
         FusionCacheSettings options
     ) =>
-        AddFusionCacheLeaderElectionInternal(
-            services,
-            builder => builder.WithSettings(opts => FusionCacheSettings.Copy(options, opts))
+        AddFusionCacheLeaderElectionInternal(services, builder =>
+            builder.WithSettings(opts => FusionCacheSettings.Copy(options, opts))
         );
 
     /// <inheritdoc cref="AddFusionCacheLeaderElectionInternal"/>
@@ -62,34 +70,30 @@ public static class FusionCacheServiceBuilderExtensions
             FusionCacheSettingsValidator
         >(serviceKey);
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<FusionCacheSettings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<FusionCacheSettings>>()
+                .Get(key as string);
 
-                // Note: We must resolve the cache here. If we don't do it now
-                // and the factory resolves it from DI, then the cache (or its dependencies)
-                // may be disposed before the LeaderElection resulting in a crash.
-                var cache =
-                    (
-                        settings.CacheFactory
-                        ?? throw new InvalidOperationException(
-                            "CacheFactory must be specified in settings."
-                        )
-                    ).Invoke(settings)
-                    ?? throw new InvalidOperationException("CacheFactory returned null.");
+            // Note: We must resolve the cache here. If we don't do it now
+            // and the factory resolves it from DI, then the cache (or its dependencies)
+            // may be disposed before the LeaderElection resulting in a crash.
+            var cache = (
+                settings.CacheFactory
+                ?? throw new InvalidOperationException(
+                    "CacheFactory must be specified in settings."
+                )
+            ).Invoke(settings)
+                ?? throw new InvalidOperationException("CacheFactory returned null.");
 
-                // create instance
-                return ActivatorUtilities.CreateInstance<FusionCacheLeaderElection>(
-                    sp,
-                    settings,
-                    cache
-                );
-            }
-        );
+            // create instance
+            return ActivatorUtilities.CreateInstance<FusionCacheLeaderElection>(
+                sp,
+                settings,
+                cache
+            );
+        });
 
         builder.Invoke(new ServiceBuilder(serviceKey, optionsBuilder));
 

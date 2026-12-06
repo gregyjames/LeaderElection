@@ -22,6 +22,12 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
     private BlobClient? _blobClient;
     private string? _currentLeaseId;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="BlobStorageLeaderElection"/> class.
+    /// </summary>
+    /// <param name="settings">The Blob Storage leader election settings.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public BlobStorageLeaderElection(
         BlobStorageSettings settings,
         ILogger<BlobStorageLeaderElection>? logger = null,
@@ -30,6 +36,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         : base(settings ?? throw new ArgumentNullException(nameof(settings)), logger, timeProvider)
     { }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -102,6 +109,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -160,6 +168,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (string.IsNullOrEmpty(_currentLeaseId))
@@ -206,6 +215,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         }
     }
 
+    /// <inheritdoc />
     protected override ValueTask ResetLeadershipAsync()
     {
         _currentLeaseId = null;

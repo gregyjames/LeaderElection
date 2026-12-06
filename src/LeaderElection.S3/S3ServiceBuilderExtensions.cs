@@ -5,12 +5,21 @@ using Minio;
 
 namespace LeaderElection.S3;
 
+/// <summary>
+/// Builder for configuring S3 leader election services.
+/// </summary>
+/// <param name="Services">The service collection.</param>
+/// <param name="ServiceKey">Optional service key for keyed registrations.</param>
+/// <param name="OptionsBuilder">The options builder for <see cref="S3Settings"/>.</param>
 public sealed record ServiceBuilder(
     IServiceCollection Services,
     string? ServiceKey,
     OptionsBuilder<S3Settings> OptionsBuilder
 );
 
+/// <summary>
+/// Extension methods for registering S3 leader election services.
+/// </summary>
 public static class S3ServiceBuilderExtensions
 {
     /// <inheritdoc cref="AddS3LeaderElectionInternal"/>
@@ -21,6 +30,7 @@ public static class S3ServiceBuilderExtensions
     ) => AddS3LeaderElection(services, builder => builder.WithSettings(configureOptions));
 
     /// <inheritdoc cref="AddS3LeaderElectionInternal"/>
+    /// <param name="services">The service collection to add the services to.</param>
     /// <param name="options">The S3Settings used by the Leader Election.</param>
     /// <exception cref="ArgumentNullException">Thrown if the options parameter is null.</exception>
     public static IServiceCollection AddS3LeaderElection(
@@ -66,37 +76,27 @@ public static class S3ServiceBuilderExtensions
             S3SettingsValidator
         >(serviceKey);
 
-        services.AddKeyedSingleton(
-            serviceKey,
-            static (sp, key) =>
-            {
-                // get settings
-                var settings = sp.GetRequiredService<IOptionsMonitor<S3Settings>>()
-                    .Get(key as string);
+        services.AddKeyedSingleton(serviceKey, static (sp, key) =>
+        {
+            // get settings
+            var settings = sp.GetRequiredService<IOptionsMonitor<S3Settings>>().Get(key as string);
 
-                // Note: We must resolve the Minio client here. If we don't do it now
-                // and the factory resolves it from DI, then the Minio client (or its dependencies)
-                // may be disposed before the LeaderElection resulting in a crash.
-                var minioClient =
-                    (
-                        settings.MinioClientFactory
-                        ?? throw new InvalidOperationException(
-                            "MinioClientFactory must be specified in settings."
-                        )
-                    ).Invoke(settings)
-                    ?? throw new InvalidOperationException("MinioClientFactory returned null.");
+            // Note: We must resolve the Minio client here. If we don't do it now
+            // and the factory resolves it from DI, then the Minio client (or its dependencies)
+            // may be disposed before the LeaderElection resulting in a crash.
+            var minioClient = (
+                settings.MinioClientFactory
+                ?? throw new InvalidOperationException(
+                    "MinioClientFactory must be specified in settings."
+                )
+            ).Invoke(settings)
+                ?? throw new InvalidOperationException("MinioClientFactory returned null.");
 
-                return ActivatorUtilities.CreateInstance<S3LeaderElection>(
-                    sp,
-                    settings,
-                    minioClient
-                );
-            }
-        );
+            return ActivatorUtilities.CreateInstance<S3LeaderElection>(sp, settings, minioClient);
+        });
 
-        services.AddKeyedSingleton<ILeaderElection>(
-            serviceKey,
-            static (sp, key) => sp.GetRequiredKeyedService<S3LeaderElection>(key)
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+            sp.GetRequiredKeyedService<S3LeaderElection>(key)
         );
 
         // Invoke builder action to allow user to specify a minio client

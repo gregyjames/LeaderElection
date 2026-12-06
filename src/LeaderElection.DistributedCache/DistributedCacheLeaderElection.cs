@@ -4,6 +4,9 @@ using Microsoft.Extensions.Logging;
 
 namespace LeaderElection.DistributedCache;
 
+/// <summary>
+/// Leader Election implementation that uses <see cref="IDistributedCache"/>.
+/// </summary>
 public partial class DistributedCacheLeaderElection : LeaderElectionBase<DistributedCacheSettings>
 {
     private readonly IDistributedCache _cache;
@@ -13,6 +16,13 @@ public partial class DistributedCacheLeaderElection : LeaderElectionBase<Distrib
     private bool IsLockOwner =>
         _lockOwnedUntil.HasValue && _timeProvider.GetUtcNow() < _lockOwnedUntil.Value;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DistributedCacheLeaderElection"/> class.
+    /// </summary>
+    /// <param name="settings">The distributed cache leader election settings.</param>
+    /// <param name="cache">The distributed cache instance.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public DistributedCacheLeaderElection(
         DistributedCacheSettings settings,
         IDistributedCache cache,
@@ -25,6 +35,7 @@ public partial class DistributedCacheLeaderElection : LeaderElectionBase<Distrib
         _cache = cache;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -88,6 +99,7 @@ public partial class DistributedCacheLeaderElection : LeaderElectionBase<Distrib
         }
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -159,6 +171,7 @@ public partial class DistributedCacheLeaderElection : LeaderElectionBase<Distrib
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (!IsLockOwner)
@@ -214,6 +227,7 @@ public partial class DistributedCacheLeaderElection : LeaderElectionBase<Distrib
         }
     }
 
+    /// <inheritdoc />
     protected override ValueTask ResetLeadershipAsync()
     {
         _lockOwnedUntil = null;

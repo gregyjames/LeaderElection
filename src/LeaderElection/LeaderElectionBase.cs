@@ -34,16 +34,31 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
     private bool _isLeader;
     private long _lastLeadershipRenewalTicks;
 
-    // These readonly fields are visible for derived types.
+    /// <summary>
+    /// The configuration settings for this leader election instance.
+    /// </summary>
     [SuppressMessage("Design", "CA1051", Justification = "Field readonly to derived types")]
     protected readonly TSettings _settings;
 
+    /// <summary>
+    /// The logger used by this leader election instance.
+    /// </summary>
     [SuppressMessage("Design", "CA1051", Justification = "Field readonly to derived types")]
     protected readonly ILogger _logger;
 
+    /// <summary>
+    /// The time provider used for delays and timestamps.
+    /// </summary>
     [SuppressMessage("Design", "CA1051", Justification = "Field readonly to derived types")]
     protected readonly TimeProvider _timeProvider;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LeaderElectionBase{TSettings}"/> class.
+    /// </summary>
+    /// <param name="settings">The leader election settings.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
+    /// <param name="getRandomDouble">Optional random double generator in [0.0, 1.0) for retry jitter.</param>
     protected LeaderElectionBase(
         TSettings settings,
         ILogger? logger = null,
@@ -745,6 +760,7 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
         }
     }
 
+    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedValue, 1) == 1)
@@ -756,6 +772,10 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Performs the asynchronous cleanup of managed resources.
+    /// </summary>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous dispose operation.</returns>
     protected virtual async ValueTask DisposeAsyncCore()
     {
         try

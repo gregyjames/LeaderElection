@@ -13,6 +13,13 @@ public partial class RedisLeaderElection : LeaderElectionBase<RedisSettings>
     private readonly IConnectionMultiplexer _connectionMultiplexer;
     private IDatabase? _redis;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RedisLeaderElection"/> class.
+    /// </summary>
+    /// <param name="options">The Redis leader election settings.</param>
+    /// <param name="connectionMultiplexer">The Redis connection multiplexer.</param>
+    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="timeProvider">Optional time provider.</param>
     public RedisLeaderElection(
         RedisSettings options,
         IConnectionMultiplexer connectionMultiplexer,
@@ -25,6 +32,7 @@ public partial class RedisLeaderElection : LeaderElectionBase<RedisSettings>
         _connectionMultiplexer = connectionMultiplexer;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> TryAcquireLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -60,6 +68,7 @@ public partial class RedisLeaderElection : LeaderElectionBase<RedisSettings>
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task<bool> RenewLeadershipInternalAsync(
         CancellationToken cancellationToken
     )
@@ -113,6 +122,7 @@ public partial class RedisLeaderElection : LeaderElectionBase<RedisSettings>
         return success;
     }
 
+    /// <inheritdoc />
     protected override async Task ReleaseLeadershipAsync()
     {
         if (_redis == null)
@@ -153,6 +163,7 @@ public partial class RedisLeaderElection : LeaderElectionBase<RedisSettings>
         }
     }
 
+    /// <inheritdoc />
     protected override ValueTask ResetLeadershipAsync()
     {
         _redis = null;
