@@ -35,6 +35,7 @@ See below for examples.
 
 - .NET SDK that supports `net10.0`, e.g. .NET 10 SDK
 - A compatible container runtime, such as Docker.
+- [Task](https://taskfile.dev/) (`task`)
 
 ## Running With Aspire (Recommended)
 
