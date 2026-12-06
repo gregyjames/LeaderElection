@@ -127,6 +127,62 @@ public class BlobStorageLeaderElectionUnitTests
         requests[2].Query.Should().Contain("comp=lease");
     }
 
+    [Fact]
+    public async Task TryAcquireShouldInvalidateCachedBlobClientOnAuthFailure()
+    {
+        // Arrange
+        var factoryCalls = 0;
+        var callIndex = 0;
+        var transport = new StubHttpTransport(_ =>
+        {
+            callIndex++;
+            return callIndex == 1
+                ? new StubResponse(401, "Unauthorized")
+                : new StubResponse(201, "Created").WithHeader(
+                    "x-ms-lease-id",
+                    Guid.NewGuid().ToString()
+                );
+        });
+
+        var clientOptions = new BlobClientOptions { Transport = transport };
+        var settings = new BlobStorageSettings
+        {
+            BlobClientFactory = (_, _) =>
+            {
+                factoryCalls++;
+                return Task.FromResult(
+                    new BlobClient(
+                        new Uri("https://example.blob.core.windows.net/c/b"),
+                        clientOptions
+                    )
+                );
+            },
+            RetryInterval = TimeSpan.FromSeconds(5),
+            RetryJitter = 0,
+            EnableGracefulShutdown = false,
+        };
+
+        var timeProvider = new TrackingFakeTimeProvider();
+        await using var sut = new BlobStorageLeaderElection(settings, timeProvider: timeProvider);
+
+        // Act
+        var before = timeProvider.TimerCreatedCount;
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+        await timeProvider.WaitForTimerCreatedAsync(
+            before + 1,
+            TestContext.Current.CancellationToken
+        );
+
+        await timeProvider.AdvanceAndWaitAsync(
+            settings.RetryInterval,
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        factoryCalls.Should().Be(2);
+        sut.IsLeader.Should().BeTrue();
+    }
+
     private sealed class StubHttpTransport(Func<Request, Response> handler) : HttpPipelineTransport
     {
         public override Request CreateRequest() => new StubRequest();

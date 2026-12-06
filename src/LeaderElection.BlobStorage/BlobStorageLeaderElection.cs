@@ -91,6 +91,11 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         }
         catch (Azure.RequestFailedException ex)
         {
+            if (ex.Status is (int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden)
+            {
+                _blobClient = null;
+            }
+
             var logLevel =
                 ex.ErrorCode == BlobErrorCode.LeaseAlreadyPresent // another instance holds the lease - very common
                     ? LogLevel.Debug
@@ -121,6 +126,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         }
 
         Debug.Assert(_blobClient != null);
+        var blobUrl = _blobClient.Uri.GetLeftPart(UriPartial.Path);
 
         var success = false;
         try
@@ -132,10 +138,15 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
 
             success = true;
             Debug.Assert(_currentLeaseId == leaseResponse.Value.LeaseId);
-            LogLeaseRenewed(_blobClient.Uri.GetLeftPart(UriPartial.Path), _currentLeaseId);
+            LogLeaseRenewed(blobUrl, _currentLeaseId);
         }
         catch (Azure.RequestFailedException ex)
         {
+            if (ex.Status is (int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden)
+            {
+                _blobClient = null;
+            }
+
             // this is unexpected since we should own the lease.
             // Log as a warning and give up our leadership.
             var logLevel = (HttpStatusCode)ex.Status switch
@@ -147,13 +158,7 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
             };
 
 #pragma warning disable CA1873 // Avoid potentially expensive logging
-            LogFailureRenewingLease(
-                logLevel,
-                _blobClient.Uri.GetLeftPart(UriPartial.Path),
-                ex.Status,
-                ex.ErrorCode,
-                ex
-            );
+            LogFailureRenewingLease(logLevel, blobUrl, ex.Status, ex.ErrorCode, ex);
 #pragma warning restore CA1873 // Avoid potentially expensive logging
         }
         finally
@@ -278,6 +283,11 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         }
         catch (Azure.RequestFailedException ex)
         {
+            if (ex.Status is (int)HttpStatusCode.Unauthorized or (int)HttpStatusCode.Forbidden)
+            {
+                _blobClient = null;
+            }
+
             LogFailureCreatingBlob(
                 blobClient.Uri.GetLeftPart(UriPartial.Path),
                 ex.Status,
