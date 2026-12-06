@@ -292,7 +292,7 @@ tasks:
           if [ -d "$pkg_target" ]; then
             pkg_target="$pkg_target/*.nupkg"
           fi
-          dotnet nuget push $pkg_target --source "$source" --api-key "$NUGET_API_KEY" --skip-duplicate
+          dotnet nuget push "$pkg_target" --source "$source" --api-key "$NUGET_API_KEY" --skip-duplicate
 
   run-example:
     desc: Run the example application with Aspire
