@@ -232,7 +232,7 @@ tasks:
     cmds:
       - task: build
       - |
-        config_lower=$(printf '%s' "{{.CONFIGURATION}}" | tr '[:upper:]' '[:lower:]')
+        config_lower="{{.CONFIGURATION | lower}}"
         if [ "$config_lower" = "release" ] && [ -z "{{.VERSION}}" ]; then
           echo "Error: VERSION must be specified when packing release builds." >&2
           exit 1
