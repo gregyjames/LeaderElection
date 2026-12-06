@@ -29,7 +29,7 @@ var testers = Enumerable
     {
         var testerId = $"tester-{i}";
         return builder
-            .AddProject<Projects.LeaderElectionTester>(testerId)
+            .AddDotnetProject(testerId, "../LeaderElectionTester/LeaderElectionTester.csproj")
             .WithEnvironment("LeaderElectionType", leaderElectionType)
             .WithEnvironment("InstanceId", testerId);
     })
