@@ -91,9 +91,9 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
                 _settings.LockId
             );
 
-            success =
-                (await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as bool?)
-                ?? false;
+            success = (
+                await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as bool?
+            ) ?? false;
 
             if (success)
             {
@@ -101,18 +101,7 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
                 connection = null; // ownership transferred, don't dispose in finally
 
                 // monitor the connection for unexpected closures
-                _connection.StateChange += async (sender, e) =>
-                {
-                    if (
-                        e.OriginalState.HasFlag(ConnectionState.Open)
-                        && ((NpgsqlConnection)sender).FullState.HasFlag(ConnectionState.Broken)
-                    )
-                    {
-                        // connection was broken unexpectedly, assume we lost the lock
-                        LogConnectionBrokenUnexpectedly(_settings.LockId);
-                        await OnLeadershipLostAsync().ConfigureAwait(false);
-                    }
-                };
+                _connection.StateChange += OnConnectionStateChange;
 
                 LogAcquiredLock(_settings.LockId);
             }
@@ -248,7 +237,34 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
         var connection = Interlocked.Exchange(ref _connection, null);
         if (connection != null)
         {
+            connection.StateChange -= OnConnectionStateChange;
             await connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void OnConnectionStateChange(object sender, StateChangeEventArgs e)
+    {
+        if (
+            sender is NpgsqlConnection brokenConnection
+            && e.OriginalState.HasFlag(ConnectionState.Open)
+            && brokenConnection.FullState.HasFlag(ConnectionState.Broken)
+        )
+        {
+            LogConnectionBrokenUnexpectedly(_settings.LockId);
+            _ = HandleConnectionBrokenAsync(brokenConnection);
+        }
+    }
+
+    private async Task HandleConnectionBrokenAsync(NpgsqlConnection brokenConnection)
+    {
+        try
+        {
+            await OnLeadershipLostAsync(() => ReferenceEquals(_connection, brokenConnection))
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            LogUnexpectedErrorHandlingBrokenConnection(ex, _settings.LockId);
         }
     }
 
@@ -322,4 +338,10 @@ public sealed partial class PostgresLeaderElection : LeaderElectionBase<Postgres
 
     [LoggerMessage(LogLevel.Warning, "Connection broken unexpectedly for lock {lockId}.")]
     partial void LogConnectionBrokenUnexpectedly(long lockId);
+
+    [LoggerMessage(
+        LogLevel.Error,
+        "Unexpected error while handling broken connection for lock {lockId}."
+    )]
+    partial void LogUnexpectedErrorHandlingBrokenConnection(Exception ex, long lockId);
 }

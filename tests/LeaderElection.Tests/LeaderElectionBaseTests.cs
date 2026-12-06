@@ -676,4 +676,53 @@ public class LeaderElectionBaseTests
         sut.Settings.TryReleaseCount.Should().Be(1);
         sut.Settings.ErrorCount.Should().Be(0);
     }
+
+    [Fact]
+    public async Task OnLeadershipLostAsyncShouldResetLeadershipAndFireEvent()
+    {
+        // Arrange
+        await using var sut = CreateSut();
+        await StartAsync(sut);
+        sut.IsLeader.Should().BeTrue();
+
+        // Act
+        await sut.TriggerLeadershipLostAsync();
+
+        // Assert
+        sut.IsLeader.Should().BeFalse();
+        sut.Settings.ResetCount.Should().Be(1);
+        sut.Settings.LeadershipChangedCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task OnLeadershipLostAsyncShouldNotResetWhenPredicateReturnsFalse()
+    {
+        // Arrange
+        await using var sut = CreateSut();
+        await StartAsync(sut);
+        sut.IsLeader.Should().BeTrue();
+
+        // Act
+        await sut.TriggerLeadershipLostAsync(() => false);
+
+        // Assert
+        sut.IsLeader.Should().BeTrue();
+        sut.Settings.ResetCount.Should().Be(0);
+        sut.Settings.LeadershipChangedCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task OnLeadershipLostAsyncAfterDisposeShouldNotThrow()
+    {
+        // Arrange
+        var sut = CreateSut();
+        await StartAsync(sut);
+        await sut.DisposeAsync();
+
+        // Act
+        var act = () => sut.TriggerLeadershipLostAsync();
+
+        // Assert
+        await act.Should().NotThrowAsync();
+    }
 }

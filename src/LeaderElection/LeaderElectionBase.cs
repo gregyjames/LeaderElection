@@ -343,7 +343,14 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
     /// Implementations should call this function when they detect that leadership has been
     /// lost unexpectedly (e.g. connectivity issue with the underlying store).
     /// </summary>
-    protected async Task OnLeadershipLostAsync()
+    protected Task OnLeadershipLostAsync() => OnLeadershipLostAsync(null);
+
+    /// <summary>
+    /// Thread-safe function to allow implementations to trigger a leadership loss from within
+    /// their internal logic when <paramref name="shouldReset"/> returns <see langword="true"/>
+    /// (checked while holding the leader loop semaphore).
+    /// </summary>
+    protected async Task OnLeadershipLostAsync(Func<bool>? shouldReset)
     {
         // just return if we're already disposed
         if (Volatile.Read(ref _disposedValue) != 0)
@@ -351,11 +358,27 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
             return;
         }
 
-        var isLeader = await AcquireLeaderLoopSemaphoreAsync(CancellationToken.None)
-            .ConfigureAwait(false);
-        var wasLeader = isLeader;
+        bool isLeader;
         try
         {
+            isLeader = await AcquireLeaderLoopSemaphoreAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        var wasLeader = isLeader;
+        var didReset = false;
+        try
+        {
+            if (shouldReset != null && !shouldReset())
+            {
+                return;
+            }
+
+            didReset = true;
             if (isLeader)
             {
                 isLeader = false;
@@ -371,11 +394,17 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
         }
         finally
         {
-            SetLeaderStatus(isLeader);
+            if (didReset)
+            {
+                SetLeaderStatus(isLeader);
+            }
             ReleaseLeaderLoopSemaphore();
         }
 
-        NotifyLeadershipStatus(wasLeader, isLeader, null);
+        if (didReset)
+        {
+            NotifyLeadershipStatus(wasLeader, isLeader, null);
+        }
     }
 
     private void ThrowIfDisposed() =>

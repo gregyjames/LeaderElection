@@ -11,6 +11,7 @@ internal sealed class FakeLeaderElectionSettings : LeaderElectionSettingsBase
     public int TryAcquireCount { get; set; }
     public int TryRenewCount { get; set; }
     public int TryReleaseCount { get; set; }
+    public int ResetCount { get; set; }
     public int LeadershipChangedCount { get; set; }
     public int ErrorCount { get; set; }
 }
@@ -63,5 +64,12 @@ internal sealed class FakeLeaderElection : LeaderElectionBase<FakeLeaderElection
         return Task.CompletedTask;
     }
 
-    protected override ValueTask ResetLeadershipAsync() => ValueTask.CompletedTask;
+    protected override ValueTask ResetLeadershipAsync()
+    {
+        _settings.ResetCount++;
+        return ValueTask.CompletedTask;
+    }
+
+    public Task TriggerLeadershipLostAsync(Func<bool>? shouldReset = null) =>
+        OnLeadershipLostAsync(shouldReset);
 }
