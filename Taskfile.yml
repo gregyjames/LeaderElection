@@ -88,17 +88,13 @@ tasks:
       UPDATE_MODE: '{{.UPDATE_MODE | default "Prompt"}}'
       EXCLUDE: '{{.EXCLUDE | default ""}}'
     cmds:
-      - task: version
+      - task: restore-tools
       - |
-        if ! dotnet tool list --global | grep -q 'dotnet-outdated-tool'; then
-          echo "Installing dotnet-outdated-tool..."
-          dotnet tool install --global dotnet-outdated-tool
-        fi
         set -- "--upgrade:{{.UPDATE_MODE}}"
         for pkg in {{.EXCLUDE}}; do
           set -- "$@" "--exclude:$pkg"
         done
-        dotnet outdated "$@"
+        dotnet tool run dotnet-outdated -- "$@"
 
   update-repo:
     desc: Update repository tools, packages, and git hooks
@@ -161,11 +157,6 @@ tasks:
       OPEN_REPORT: '{{.OPEN_REPORT | default "true"}}'
     cmds:
       - task: restore
-      - |
-        if ! dotnet tool list --global | grep -q 'dotnet-reportgenerator-globaltool'; then
-          echo "Installing dotnet-reportgenerator-globaltool..."
-          dotnet tool install --global dotnet-reportgenerator-globaltool
-        fi
       - rm -rf ./artifacts/coverage-raw
       - mkdir -p "{{.OUTPUT_DIR}}"
       - |
@@ -196,7 +187,7 @@ tasks:
         done
         IFS="$old_ifs"
         if [ -n "$rg_types" ]; then
-          reportgenerator "-reports:./artifacts/coverage-raw/coverage.opencover*.xml" "-reportTypes:$rg_types" "-targetDir:{{.OUTPUT_DIR}}"
+          dotnet tool run reportgenerator -- "-reports:./artifacts/coverage-raw/coverage.opencover*.xml" "-reportTypes:$rg_types" "-targetDir:{{.OUTPUT_DIR}}"
         fi
       - task: coverage:open
         vars:
