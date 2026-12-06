@@ -32,8 +32,25 @@ internal sealed class TrackingFakeTimeProvider : FakeTimeProvider
         TimeSpan period
     )
     {
-        var inner = base.CreateTimer(callback, state, dueTime, period);
-        var tracked = new TrackedTimer(this, inner, GetFireAt(dueTime));
+        TrackedTimer? tracked = null;
+        var inner = base.CreateTimer(
+            s =>
+            {
+                if (period == Timeout.InfiniteTimeSpan && tracked != null)
+                {
+                    lock (_lock)
+                    {
+                        tracked.FireAt = null;
+                        _activeTimers.Remove(tracked);
+                    }
+                }
+                callback(s);
+            },
+            state,
+            dueTime,
+            period
+        );
+        tracked = new TrackedTimer(this, inner, GetFireAt(dueTime));
 
         lock (_lock)
         {
@@ -70,7 +87,11 @@ internal sealed class TrackingFakeTimeProvider : FakeTimeProvider
         }
     }
 
-    public async Task AdvanceAndWaitAsync(TimeSpan timeSpan, CancellationToken cancellationToken)
+    public async Task AdvanceAndWaitAsync(
+        TimeSpan timeSpan,
+        CancellationToken cancellationToken,
+        bool waitForNextTimer = true
+    )
     {
         if (TimerCreatedCount == 0)
         {
@@ -91,7 +112,7 @@ internal sealed class TrackingFakeTimeProvider : FakeTimeProvider
 
         Advance(timeSpan);
 
-        if (willFire)
+        if (willFire && waitForNextTimer)
         {
             await WaitForTimerCreatedAsync(beforeCount + 1, cancellationToken)
                 .ConfigureAwait(false);
