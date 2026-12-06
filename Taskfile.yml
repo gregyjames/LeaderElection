@@ -178,9 +178,10 @@ tasks:
           -- --results-directory "{{.ROOT_DIR}}/artifacts/coverage-raw"
       - |
         rg_types=""
+        report_types="{{.REPORT_TYPES}}"
         old_ifs="$IFS"
         IFS=","
-        for rt in {{.REPORT_TYPES}}; do
+        for rt in $report_types; do
           if [ "$rt" = "opencover" ]; then
             for f in ./artifacts/coverage-raw/coverage.opencover*.xml; do
               [ -e "$f" ] && cp "$f" "{{.OUTPUT_DIR}}/"
