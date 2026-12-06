@@ -30,6 +30,7 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
     private readonly SemaphoreSlim _leaderLoopSemaphore = new(1, 1);
     private Task? _leaderLoopTask;
     private CancellationTokenSource? _leaderLoopTaskCTS;
+    private CancellationTokenSource? _delayInterruptCTS;
     private bool _isLeader;
     private long _lastLeadershipRenewalTicks;
 
@@ -201,6 +202,11 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
         {
             SetLeaderStatus(isLeader, acquiredLeadership);
             ReleaseLeaderLoopSemaphore();
+        }
+
+        if (acquiredLeadership)
+        {
+            WakeLeaderLoop();
         }
 
         // Fire events outside of the lock to avoid potential deadlocks
@@ -517,8 +523,54 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
             NotifyLeadershipStatus(wasLeader, isLeader, exceptionInfo);
 
             // Wait before checking again...
-            var delay = GetNextDelay(isLeader, errorCount);
-            await _timeProvider.Delay(delay, cancellationToken).ConfigureAwait(false);
+            var delayIsLeader = isLeader;
+            while (true)
+            {
+                var delay = GetNextDelay(delayIsLeader, delayIsLeader ? 0 : errorCount);
+                using var delayInterruptCts = new CancellationTokenSource();
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken,
+                    delayInterruptCts.Token
+                );
+                Volatile.Write(ref _delayInterruptCTS, delayInterruptCts);
+                try
+                {
+                    // Re-check after publishing _delayInterruptCTS in case TryAcquireLeadershipAsync
+                    // succeeded between ReleaseLeaderLoopSemaphore() and here.
+                    if (!delayIsLeader && IsLeader)
+                    {
+                        delayIsLeader = true;
+                        continue;
+                    }
+
+                    await _timeProvider.Delay(delay, linkedCts.Token).ConfigureAwait(false);
+                    break;
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    delayIsLeader = IsLeader;
+                }
+                finally
+                {
+                    Interlocked.CompareExchange(ref _delayInterruptCTS, null, delayInterruptCts);
+                }
+            }
+        }
+    }
+
+    private void WakeLeaderLoop()
+    {
+        var cts = Interlocked.Exchange(ref _delayInterruptCTS, null);
+        if (cts != null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Delay already completed and disposed the CTS.
+            }
         }
     }
 
