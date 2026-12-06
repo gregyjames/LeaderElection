@@ -759,4 +759,36 @@ public class LeaderElectionBaseTests
         // Assert
         sut.Settings.TryRenewCount.Should().Be(1);
     }
+
+    [Fact]
+    public async Task OnLeadershipLostAsyncShouldWakeLeaderLoopForReacquisition()
+    {
+        // Arrange
+        var settings = new FakeLeaderElectionSettings
+        {
+            RenewInterval = TimeSpan.FromSeconds(30),
+            RetryInterval = TimeSpan.FromSeconds(5),
+        };
+        await using var sut = CreateSut(settings);
+        await StartAsync(sut);
+        sut.IsLeader.Should().BeTrue();
+        sut.Settings.TryAcquireCount.Should().Be(1);
+
+        // Act - lose leadership while the loop is sleeping for RenewInterval (30s)
+        var beforeWakeTimerCount = _fakeTimeProvider.TimerCreatedCount;
+        await sut.TriggerLeadershipLostAsync();
+        sut.IsLeader.Should().BeFalse();
+
+        await _fakeTimeProvider.WaitForTimerCreatedAsync(
+            beforeWakeTimerCount + 1,
+            TestContext.Current.CancellationToken
+        );
+
+        // Advance by RetryInterval (5s), much less than RenewInterval (30s)
+        await FastForward(settings.RetryInterval);
+
+        // Assert
+        sut.Settings.TryAcquireCount.Should().Be(2);
+        sut.IsLeader.Should().BeTrue();
+    }
 }

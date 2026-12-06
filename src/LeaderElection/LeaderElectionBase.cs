@@ -419,11 +419,23 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
             {
                 SetLeaderStatus(isLeader);
             }
-            ReleaseLeaderLoopSemaphore();
+            try
+            {
+                ReleaseLeaderLoopSemaphore();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Instance was disposed while OnLeadershipLostAsync was running.
+            }
         }
 
         if (didReset)
         {
+            if (wasLeader && !isLeader)
+            {
+                WakeLeaderLoop();
+            }
+
             NotifyLeadershipStatus(wasLeader, isLeader, null);
         }
     }
@@ -551,10 +563,10 @@ public abstract partial class LeaderElectionBase<TSettings> : ILeaderElection
                 try
                 {
                     // Re-check after publishing _delayInterruptCTS in case TryAcquireLeadershipAsync
-                    // succeeded between ReleaseLeaderLoopSemaphore() and here.
-                    if (!delayIsLeader && IsLeader)
+                    // or OnLeadershipLostAsync changed leadership between ReleaseLeaderLoopSemaphore() and here.
+                    if (delayIsLeader != IsLeader)
                     {
-                        delayIsLeader = true;
+                        delayIsLeader = IsLeader;
                         continue;
                     }
 
