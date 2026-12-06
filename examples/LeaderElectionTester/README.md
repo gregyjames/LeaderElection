@@ -35,6 +35,7 @@ See below for examples.
 
 - .NET SDK that supports `net10.0`, e.g. .NET 10 SDK
 - A compatible container runtime, such as Docker.
+- [Task](https://taskfile.dev/) (`task`)
 
 ## Running With Aspire (Recommended)
 
@@ -45,26 +46,26 @@ dashboard for viewing logs of all the running instances.
 From the repository root:
 
 ```bash
-./build.ps1 runExample
+task run-example
 ```
 
 This builds the example project then creates a Redis container and two example application
-instances. To use a different LeaderElection type, pass it as a command-line argument. For example:
+instances. To use a different LeaderElection type, pass it as a `TYPE` variable. For example:
 
 ```bash
-./build.ps1 runExample -- redis # same as above
-./build.ps1 runExample -- blob # or 'BlobStorage'
-./build.ps1 runExample -- s3
-./build.ps1 runExample -- postgres
-./build.ps1 runExample -- dc # or 'DistributedCache'
-./build.ps1 runExample -- fc # or 'FusionCache'
+task run-example TYPE=redis # same as above
+task run-example TYPE=blob # or 'BlobStorage'
+task run-example TYPE=s3
+task run-example TYPE=postgres
+task run-example TYPE=dc # or 'DistributedCache'
+task run-example TYPE=fc # or 'FusionCache'
 ```
 
-You can also adjust the number of example application instances using the `-count` parameter. For
+You can also adjust the number of example application instances using the `COUNT` variable. For
 example, to start 5 instances using Postgres:
 
 ```bash
-  ./build.ps1 runExample -- postgres -count 5
+task run-example TYPE=postgres COUNT=5
 ```
 
 The Aspire dashboard (click the "dashboard" link in the console output) lets you view logs from all
@@ -107,19 +108,19 @@ docker run --name leader-election-postgres -p 5432:5432 -e POSTGRES_DB=mydb -e P
 ### Run The Example (Standalone)
 
 ```bash
-./build.ps1 runExample -- -NoAspire
+task run-example:standalone
 ```
 
 This starts a single example application instance running Redis leader election. To use a different
-leader election type, pass it as a command-line argument. For example:
+leader election type, pass it as a `TYPE` variable. For example:
 
 ```bash
-./build.ps1 runExample -- -NoAspire redis
-./build.ps1 runExample -- -NoAspire blob # or 'BlobStorage'
-./build.ps1 runExample -- -NoAspire s3
-./build.ps1 runExample -- -NoAspire postgres
-./build.ps1 runExample -- -NoAspire dc # or 'DistributedCache'
-./build.ps1 runExample -- -NoAspire fc # or 'FusionCache'
+task run-example:standalone TYPE=redis
+task run-example:standalone TYPE=blob # or 'BlobStorage'
+task run-example:standalone TYPE=s3
+task run-example:standalone TYPE=postgres
+task run-example:standalone TYPE=dc # or 'DistributedCache'
+task run-example:standalone TYPE=fc # or 'FusionCache'
 ```
 
 Run the command in multiple terminals to start multiple instances. Each instance will log whether it

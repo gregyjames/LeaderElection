@@ -1,0 +1,314 @@
+version: "3"
+
+vars:
+  CONFIGURATION: debug
+  VERSION: ""
+
+tasks:
+  default:
+    desc: Default task (builds the solution)
+    cmds:
+      - task: build
+
+  version:
+    desc: Display tool versions
+    cmds:
+      - echo ".NET SDK    $(dotnet --version)"
+      - echo "Task        $(task --version)"
+      - echo "OS          {{OS}}/{{ARCH}}"
+      - echo "RepoRoot    {{.ROOT_DIR}}"
+
+  bootstrap:
+    desc: Check required tools and initialize repository tooling
+    summary: |
+      Verifies that required tools (git, dotnet, docker) are installed,
+      restores .NET local tools, and installs Husky git hooks.
+    preconditions:
+      - sh: command -v git >/dev/null 2>&1
+        msg: "git is required. Install it from https://git-scm.com/"
+      - sh: command -v dotnet >/dev/null 2>&1
+        msg: ".NET SDK is required. Install it from https://dotnet.microsoft.com/download"
+      - sh: command -v docker >/dev/null 2>&1
+        msg: "Docker (or a compatible container runtime) is required for integration tests. Install it from https://www.docker.com/"
+    cmds:
+      - task: restore-tools
+      - task: init-git
+
+  clean:
+    desc: Clean the repository using git clean
+    summary: |
+      Cleans untracked files using 'git clean'.
+      By default runs interactively with '-X' (only git-ignored files).
+      Set PRISTINE=true to use '-x' (all untracked files).
+      Set FORCE=true to skip the interactive confirmation prompt.
+    vars:
+      PRISTINE: '{{.PRISTINE | default "false"}}'
+      FORCE: '{{.FORCE | default "false"}}'
+    cmds:
+      - task: version
+      - |
+        mode_flag="-X"
+        if [ "{{.PRISTINE}}" = "true" ]; then
+          mode_flag="-x"
+        fi
+        force_flag="--interactive"
+        if [ "{{.FORCE}}" = "true" ]; then
+          force_flag="--force"
+        fi
+        git clean -d "$mode_flag" "$force_flag" --exclude=.env
+
+  restore-tools:
+    desc: Restore .NET local tools
+    cmds:
+      - task: version
+      - dotnet tool restore
+
+  update-tools:
+    desc: Update .NET local and global tools
+    cmds:
+      - task: version
+      - dotnet tool update --all
+      - dotnet tool update --all --global
+
+  init-git:
+    desc: Initialize Git repository hooks using Husky
+    cmds:
+      - task: restore-tools
+      - dotnet husky install
+
+  restore:
+    desc: Restore .NET dependencies
+    cmds:
+      - task: restore-tools
+      - dotnet restore
+
+  update-packages:
+    desc: Update .NET packages using dotnet-outdated-tool
+    vars:
+      UPDATE_MODE: '{{.UPDATE_MODE | default "Prompt"}}'
+      EXCLUDE: '{{.EXCLUDE | default ""}}'
+    cmds:
+      - task: version
+      - |
+        if ! dotnet tool list --global | grep -q 'dotnet-outdated-tool'; then
+          echo "Installing dotnet-outdated-tool..."
+          dotnet tool install --global dotnet-outdated-tool
+        fi
+        set -- "--upgrade:{{.UPDATE_MODE}}"
+        for pkg in {{.EXCLUDE}}; do
+          set -- "$@" "--exclude:$pkg"
+        done
+        dotnet outdated "$@"
+
+  update-repo:
+    desc: Update repository tools, packages, and git hooks
+    cmds:
+      - task: bootstrap
+      - task: update-tools
+      - task: update-packages
+      - task: init-git
+
+  format:
+    desc: Format C# code using CSharpier
+    vars:
+      TARGET: '{{.TARGET | default "."}}'
+    cmds:
+      - task: restore-tools
+      - dotnet csharpier format "{{.TARGET}}"
+
+  format:check:
+    desc: Check C# code formatting using CSharpier
+    vars:
+      TARGET: '{{.TARGET | default "."}}'
+    cmds:
+      - task: restore-tools
+      - dotnet csharpier check "{{.TARGET}}"
+
+  build:
+    desc: Build the solution
+    cmds:
+      - task: restore
+      - |
+        if [ -n "{{.VERSION}}" ]; then
+          dotnet build --configuration "{{.CONFIGURATION}}" --no-restore "-p:Version={{.VERSION}}"
+        else
+          dotnet build --configuration "{{.CONFIGURATION}}" --no-restore
+        fi
+
+  test:
+    desc: Run tests
+    summary: |
+      Runs tests using 'dotnet test'.
+      Set TEST_FILTER to filter tests, e.g.:
+        task test TEST_FILTER="Kind!=Integration"
+    vars:
+      TEST_FILTER: '{{.TEST_FILTER | default ""}}'
+    cmds:
+      - task: build
+      - |
+        if [ -n "{{.TEST_FILTER}}" ]; then
+          dotnet test --solution LeaderElection.slnx --configuration "{{.CONFIGURATION}}" --no-build -- --filter "{{.TEST_FILTER}}"
+        else
+          dotnet test --solution LeaderElection.slnx --configuration "{{.CONFIGURATION}}" --no-build
+        fi
+
+  coverage:
+    desc: Run tests with code coverage and generate report
+    vars:
+      OUTPUT_DIR: '{{.OUTPUT_DIR | default "./artifacts/coverage"}}'
+      CLEAN_OUTPUT_DIR: '{{.CLEAN_OUTPUT_DIR | default "true"}}'
+      REPORT_TYPES: '{{.REPORT_TYPES | default "Html"}}'
+      OPEN_REPORT: '{{.OPEN_REPORT | default "true"}}'
+    cmds:
+      - task: restore
+      - |
+        if ! dotnet tool list --global | grep -q 'dotnet-reportgenerator-globaltool'; then
+          echo "Installing dotnet-reportgenerator-globaltool..."
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+        fi
+      - rm -rf ./artifacts/coverage-raw
+      - mkdir -p "{{.OUTPUT_DIR}}"
+      - |
+        if [ "{{.CLEAN_OUTPUT_DIR}}" = "true" ]; then
+          rm -rf "{{.OUTPUT_DIR}}"/*
+        fi
+      - |
+        dotnet test --solution LeaderElection.slnx --configuration "{{.CONFIGURATION}}" --no-restore \
+          -p:CoverletOutputFormat=opencover \
+          -- --results-directory "{{.ROOT_DIR}}/artifacts/coverage-raw"
+      - |
+        rg_types=""
+        report_types="{{.REPORT_TYPES}}"
+        old_ifs="$IFS"
+        IFS=","
+        for rt in $report_types; do
+          if [ "$rt" = "opencover" ]; then
+            for f in ./artifacts/coverage-raw/coverage.opencover*.xml; do
+              [ -e "$f" ] && cp "$f" "{{.OUTPUT_DIR}}/"
+            done
+          else
+            if [ -z "$rg_types" ]; then
+              rg_types="$rt"
+            else
+              rg_types="$rg_types,$rt"
+            fi
+          fi
+        done
+        IFS="$old_ifs"
+        if [ -n "$rg_types" ]; then
+          reportgenerator "-reports:./artifacts/coverage-raw/coverage.opencover*.xml" "-reportTypes:$rg_types" "-targetDir:{{.OUTPUT_DIR}}"
+        fi
+      - task: coverage:open
+        vars:
+          OUTPUT_DIR: "{{.OUTPUT_DIR}}"
+          OPEN_REPORT: "{{.OPEN_REPORT}}"
+
+  coverage:open:
+    internal: true
+    vars:
+      OUTPUT_DIR: ./artifacts/coverage
+      OPEN_REPORT: "true"
+    cmds:
+      - platforms: [darwin]
+        cmd: |
+          if [ "{{.OPEN_REPORT}}" = "true" ] && [ -f "{{.OUTPUT_DIR}}/index.html" ]; then
+            open "{{.OUTPUT_DIR}}/index.html"
+          fi
+      - platforms: [linux]
+        cmd: |
+          if [ "{{.OPEN_REPORT}}" = "true" ] && [ -f "{{.OUTPUT_DIR}}/index.html" ]; then
+            xdg-open "{{.OUTPUT_DIR}}/index.html"
+          fi
+      - platforms: [windows]
+        cmd: |
+          if [ "{{.OPEN_REPORT}}" = "true" ] && [ -f "{{.OUTPUT_DIR}}/index.html" ]; then
+            cmd /c start "" "{{.OUTPUT_DIR}}/index.html"
+          fi
+
+  package:
+    desc: Package the solution into NuGet packages
+    vars:
+      TARGET_PROJECT: '{{.TARGET_PROJECT | default ""}}'
+      OUTPUT_DIR: '{{.OUTPUT_DIR | default (printf "artifacts/package/%s" (.CONFIGURATION | lower))}}'
+    cmds:
+      - task: build
+      - |
+        config_lower="{{.CONFIGURATION | lower}}"
+        if [ "$config_lower" = "release" ] && [ -z "{{.VERSION}}" ]; then
+          echo "Error: VERSION must be specified when packing release builds." >&2
+          exit 1
+        fi
+        if [ "$config_lower" != "release" ]; then
+          echo "Warning: Packaging {{.CONFIGURATION}} build! It is recommended to only package Release builds." >&2
+        fi
+        set -- --configuration "{{.CONFIGURATION}}" --no-build
+        if [ -n "{{.TARGET_PROJECT}}" ]; then
+          set -- "{{.TARGET_PROJECT}}" "$@"
+        fi
+        if [ -n "{{.VERSION}}" ]; then
+          set -- "$@" "-p:Version={{.VERSION}}"
+        fi
+        if [ -n "{{.OUTPUT_DIR}}" ]; then
+          set -- "$@" --output "{{.OUTPUT_DIR}}"
+        fi
+        dotnet pack "$@"
+
+  push:
+    desc: Push NuGet packages
+    vars:
+      PACKAGE_PATH: '{{.PACKAGE_PATH | default ""}}'
+      NUGET_SOURCE: '{{.NUGET_SOURCE | default ""}}'
+    preconditions:
+      - sh: '[ -n "{{.PACKAGE_PATH}}" ]'
+        msg: "PACKAGE_PATH is required, e.g. task push PACKAGE_PATH=./artifacts/package/release/*.nupkg"
+      - sh: '[ -n "${NUGET_API_KEY:-}" ]'
+        msg: "NUGET_API_KEY environment variable is required."
+    cmds:
+      - task: version
+      - |
+        source="{{.NUGET_SOURCE}}"
+        if [ -z "$source" ]; then
+          source=$(dotnet nuget config get DefaultPushSource 2>/dev/null | tr -d '\r' | xargs || true)
+          if [ -z "$source" ]; then
+            echo "No default NuGet push source configured. Defaulting to NuGet.org."
+            source="https://api.nuget.org/v3/index.json"
+          fi
+        fi
+        pkg_target="{{.PACKAGE_PATH}}"
+        if [ -d "$pkg_target" ]; then
+          pkg_target="$pkg_target/*.nupkg"
+        fi
+        echo "Pushing $pkg_target to $source..."
+      - silent: true
+        cmd: |
+          source="{{.NUGET_SOURCE}}"
+          if [ -z "$source" ]; then
+            source=$(dotnet nuget config get DefaultPushSource 2>/dev/null | tr -d '\r' | xargs || true)
+            if [ -z "$source" ]; then
+              source="https://api.nuget.org/v3/index.json"
+            fi
+          fi
+          pkg_target="{{.PACKAGE_PATH}}"
+          if [ -d "$pkg_target" ]; then
+            pkg_target="$pkg_target/*.nupkg"
+          fi
+          dotnet nuget push "$pkg_target" --source "$source" --api-key "$NUGET_API_KEY" --skip-duplicate
+
+  run-example:
+    desc: Run the example application with Aspire
+    vars:
+      TYPE: '{{.TYPE | default "redis"}}'
+      COUNT: '{{.COUNT | default "2"}}'
+    cmds:
+      - task: build
+      - dir: examples/LeaderElectionTester.AppHost
+        cmd: dotnet run --configuration "{{.CONFIGURATION}}" --no-build --launch-profile https -- "LeaderElectionType={{.TYPE}}" "TesterCount={{.COUNT}}"
+
+  run-example:standalone:
+    desc: Run a single instance of the example application without Aspire
+    vars:
+      TYPE: '{{.TYPE | default "redis"}}'
+    cmds:
+      - task: build
+      - dir: examples/LeaderElectionTester
+        cmd: dotnet run --configuration "{{.CONFIGURATION}}" --no-build -- "LeaderElectionType={{.TYPE}}"

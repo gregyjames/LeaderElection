@@ -33,34 +33,49 @@ jobs:
       - name: Parse tag
         env:
           TAG_NAME: ${{ github.ref_name }}
-        shell: pwsh
+        shell: bash
         run: |
           # See https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string
-          $semverCore = '(?<version>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))'
-          $semverPre = '(?<prerelease>-(?:(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
-          $semverMeta = '(?<metadata>\+(?:[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?'
-          $semver = $semverCore + $semverPre + $semverMeta
+          semver_core='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          semver_pre='(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
+          semver_meta='(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?'
+          semver="^([^/]+/)?v(${semver_core}${semver_pre})${semver_meta}$"
 
-          $buildTarget = switch -Regex ($Env:TAG_NAME) {
-            "^core/v$semver`$"         { 'src/LeaderElection' }
-            "^redis/v$semver`$"        { 'src/LeaderElection.Redis' }
-            "^blob/v$semver`$"         { 'src/LeaderElection.BlobStorage' }
-            "^distributed/v$semver`$"  { 'src/LeaderElection.DistributedCache' }
-            "^fusion-cache/v$semver`$" { 'src/LeaderElection.FusionCache' }
-            "^s3/v$semver`$"           { 'src/LeaderElection.S3' }
-            "^postgres/v$semver`$"     { 'src/LeaderElection.Postgres' }
-            "^v$semver`$"              { 'LeaderElection.slnx' }
-            default                    { throw "Invalid tag: '$_'" }
-          }
-          $version = $Matches['version'] + $Matches['prerelease'] # ignore metadata
-          echo "BUILD_TARGET=$buildTarget" >> $Env:GITHUB_ENV
-          echo "VERSION=$version" >> $Env:GITHUB_ENV
+          if [[ ! "$TAG_NAME" =~ $semver ]]; then
+            echo "Invalid tag: '$TAG_NAME'" >&2
+            exit 1
+          fi
+
+          version="${BASH_REMATCH[2]}"
+          prefix="${TAG_NAME%%v*}"
+
+          case "$prefix" in
+            "core/")         build_target="src/LeaderElection" ;;
+            "redis/")        build_target="src/LeaderElection.Redis" ;;
+            "blob/")         build_target="src/LeaderElection.BlobStorage" ;;
+            "distributed/")  build_target="src/LeaderElection.DistributedCache" ;;
+            "fusion-cache/") build_target="src/LeaderElection.FusionCache" ;;
+            "s3/")           build_target="src/LeaderElection.S3" ;;
+            "postgres/")     build_target="src/LeaderElection.Postgres" ;;
+            "")              build_target="LeaderElection.slnx" ;;
+            *)
+              echo "Invalid tag: '$TAG_NAME'" >&2
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "BUILD_TARGET=$build_target"
+            echo "VERSION=$version"
+          } >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+
+      - uses: arduino/setup-task@v2
 
       # Cache NuGet packages to speed up builds
       - uses: actions/cache@v6
@@ -75,9 +90,8 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Package ${{ env.BUILD_TARGET }}
-        shell: pwsh
         run: |
-          ./build.ps1 package -config release -version $env:VERSION -targetProject $env:BUILD_TARGET -outputDir ./artifacts/package/release
+          task package CONFIGURATION=release VERSION="$VERSION" TARGET_PROJECT="$BUILD_TARGET" OUTPUT_DIR=./artifacts/package/release
 
       - name: NuGet login (OIDC → temp API key)
         uses: NuGet/login@v1
@@ -86,8 +100,7 @@ jobs:
           user: gjames
 
       - name: Push Nuget packages
-        shell: pwsh
         run: |
-          ./build.ps1 push ./artifacts/package/release/*.nupkg
+          task push PACKAGE_PATH="./artifacts/package/release/*.nupkg"
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
