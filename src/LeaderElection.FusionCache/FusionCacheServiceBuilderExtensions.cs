@@ -70,7 +70,7 @@ public static class FusionCacheServiceBuilderExtensions
             FusionCacheSettingsValidator
         >(serviceKey);
 
-        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+        services.AddKeyedSingleton(serviceKey, static (sp, key) =>
         {
             // get settings
             var settings = sp.GetRequiredService<IOptionsMonitor<FusionCacheSettings>>()
@@ -94,6 +94,10 @@ public static class FusionCacheServiceBuilderExtensions
                 cache
             );
         });
+
+        services.AddKeyedSingleton<ILeaderElection>(serviceKey, static (sp, key) =>
+            sp.GetRequiredKeyedService<FusionCacheLeaderElection>(key)
+        );
 
         builder.Invoke(new ServiceBuilder(serviceKey, optionsBuilder));
 
