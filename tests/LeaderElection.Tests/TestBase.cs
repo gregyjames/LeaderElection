@@ -26,7 +26,11 @@ public abstract class TestBase
     /// <param name="timeSpan">The amount of time to advance/wait.</param>
     protected async Task AdvanceTime(TimeSpan timeSpan)
     {
-        if (TimeProvider is FakeTimeProvider fakeTimeProvider)
+        if (TimeProvider is TrackingFakeTimeProvider trackingTimeProvider)
+        {
+            await trackingTimeProvider.AdvanceAndWaitAsync(timeSpan, CancellationToken);
+        }
+        else if (TimeProvider is FakeTimeProvider fakeTimeProvider)
         {
             // small delay to ensure OS has time to unblock any tasks waiting for
             // the Leader Loop semaphore before advancing time

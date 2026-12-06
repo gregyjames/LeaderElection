@@ -4,7 +4,7 @@ namespace LeaderElection.Tests;
 
 public class LeaderElectionBaseTests
 {
-    readonly FakeTimeProvider _fakeTimeProvider = new();
+    readonly TrackingFakeTimeProvider _fakeTimeProvider = new();
 
     // Helper to create a new instance of the SUT with optional settings and random double generator
     // The random double generator defaults to 0.5 which results in no jitter.
@@ -14,25 +14,23 @@ public class LeaderElectionBaseTests
     ) => new(settings ?? new(), _fakeTimeProvider, getRandomDouble ?? (() => 0.5));
 
     // Helper method to fast forward time and allow any released tasks to run
-    async Task FastForward(TimeSpan timeSpan)
-    {
-        // small delay to ensure OS has time to unblock any tasks waiting for
-        // the Leader Loop semaphore before advancing time
-        await Task.Delay(20);
-        _fakeTimeProvider.Advance(timeSpan);
-        // allow any released tasks to update state before assertions.
-        await Task.Delay(10);
-    }
+    Task FastForward(TimeSpan timeSpan) =>
+        _fakeTimeProvider.AdvanceAndWaitAsync(timeSpan, TestContext.Current.CancellationToken);
 
     async Task StartAsync(FakeLeaderElection sut)
     {
-        await sut.StartAsync(TestContext.Current.CancellationToken);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (sut.Settings.TryAcquireCount == 0 && DateTime.UtcNow < deadline)
+        if (sut.LeaderLoopRunning)
         {
-            await Task.Delay(10);
+            await sut.StartAsync(TestContext.Current.CancellationToken);
+            return;
         }
-        await FastForward(TimeSpan.Zero);
+
+        var beforeCount = _fakeTimeProvider.TimerCreatedCount;
+        await sut.StartAsync(TestContext.Current.CancellationToken);
+        await _fakeTimeProvider.WaitForTimerCreatedAsync(
+            beforeCount + 1,
+            TestContext.Current.CancellationToken
+        );
     }
 
     // Helper to calculate the expected leader-loop retry interval based on
