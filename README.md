@@ -121,14 +121,14 @@ public class MyService : BackgroundService
         }
     }
 
-    private void OnLeadershipChanged(object? sender, bool isLeader)
+    private void OnLeadershipChanged(object? sender, LeadershipChangedEventArgs e)
     {
-        _logger.LogInformation("Leadership changed: {IsLeader}", isLeader);
+        _logger.LogInformation("Leadership changed: {IsLeader}", e.IsLeader);
     }
 
-    private void OnErrorOccurred(object? sender, Exception exception)
+    private void OnErrorOccurred(object? sender, LeadershipExceptionEventArgs e)
     {
-        _logger.LogError(exception, "Leader election error");
+        _logger.LogError(e.LeadershipException, "Leader election error");
     }
 }
 ```
@@ -141,14 +141,15 @@ public class MyService : BackgroundService
 - `StopAsync(CancellationToken)` - Stop the leader election process
 - `TryAcquireLeadershipAsync(CancellationToken)` - Manually attempt to acquire leadership
 - `RunTaskIfLeaderAsync(Func<CancellationToken, Task>, CancellationToken)` - Execute a task only if
-  this instance is the leader
+  this instance is the leader; returns `Task<bool>` indicating whether the task was executed
 - `RunTaskIfLeaderAsync(Action<CancellationToken>, CancellationToken)` - Execute a synchronous task
-  only if this instance is the leader
+  only if this instance is the leader; returns `Task<bool>` indicating whether the task was executed
 
 ### Properties
 
+- `LeaderLoopRunning` - Returns true if the leader election background loop is currently running
 - `IsLeader` - Returns true if this instance is currently the leader
-- `LastLeadershipRenewal` - Date/Time of the last accquisition of leadership
+- `LastLeadershipRenewal` - Date/Time of the last acquisition of leadership
 
 ### Events
 

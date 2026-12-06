@@ -90,7 +90,7 @@ public class Worker : BackgroundService
 | :----------------------- | :------------------------ | :---------------------------------------------- |
 | `BucketName`             | `leader-election`         | The S3 bucket to store the lease file.          |
 | `ObjectKey`              | `(required)`              | The path/name of the lease JSON file.           |
-| `InstanceId`             | `Environment.MachineName` | Unique ID for this node.                        |
+| `InstanceId`             | `Guid.NewGuid().ToString()` | Unique ID for this node.                        |
 | `LeaseDuration`          | `30s`                     | How long the lock is valid without a heartbeat. |
 | `RenewInterval`          | `10s`                     | How often the leader sends a heartbeat.         |
 | `EnableGracefulShutdown` | `true`                    | If true, expires the lease immediately on stop. |

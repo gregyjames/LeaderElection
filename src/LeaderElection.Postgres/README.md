@@ -38,7 +38,7 @@ const string postgresLeaderElectionDataSource = "PostgresLeaderElectionDataSourc
 builder.Services.AddNpgsqlDataSource(
     // Use short CommandTimeout to avoid long waits if the database becomes unresponsive.
     "Host=localhost;Database=mydb;Username=myuser;Password=mypass;Timeout=5;CommandTimeout=3;",
-    serviceKey: postgresLeaderElectionDataSource,
+    serviceKey: postgresLeaderElectionDataSource
 );
 
 builder.Services.AddPostgresLeaderElection(builder =>
