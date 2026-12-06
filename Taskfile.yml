@@ -302,7 +302,7 @@ tasks:
     cmds:
       - task: build
       - dir: examples/LeaderElectionTester.AppHost
-        cmd: dotnet run --no-build --launch-profile https -- "LeaderElectionType={{.TYPE}}" "TesterCount={{.COUNT}}"
+        cmd: dotnet run --configuration "{{.CONFIGURATION}}" --no-build --launch-profile https -- "LeaderElectionType={{.TYPE}}" "TesterCount={{.COUNT}}"
 
   run-example:standalone:
     desc: Run a single instance of the example application without Aspire
@@ -311,4 +311,4 @@ tasks:
     cmds:
       - task: build
       - dir: examples/LeaderElectionTester
-        cmd: dotnet run --no-build -- "LeaderElectionType={{.TYPE}}"
+        cmd: dotnet run --configuration "{{.CONFIGURATION}}" --no-build -- "LeaderElectionType={{.TYPE}}"
