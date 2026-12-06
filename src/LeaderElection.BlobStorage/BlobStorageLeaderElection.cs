@@ -40,21 +40,43 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
             return false;
         }
 
-        var blobClient = await CreateBlobClientAsync(cancellationToken).ConfigureAwait(false);
-
-        await EnsureBlobExistsAsync(blobClient, cancellationToken).ConfigureAwait(false);
+        var blobClient = _blobClient
+            ?? await CreateBlobClientAsync(cancellationToken).ConfigureAwait(false);
+        _blobClient = blobClient;
 
         var success = false;
         try
         {
             var leaseClient = blobClient.GetBlobLeaseClient();
-            var leaseResponse = await leaseClient
-                .AcquireAsync(_settings.LeaseDuration, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
+            Azure.Response<BlobLease> leaseResponse;
+            try
+            {
+                leaseResponse = await leaseClient
+                    .AcquireAsync(_settings.LeaseDuration, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Azure.RequestFailedException ex)
+                when (ex.ErrorCode == BlobErrorCode.BlobNotFound
+                    || ex.ErrorCode == BlobErrorCode.ContainerNotFound
+                )
+            {
+                if (ex.ErrorCode == BlobErrorCode.ContainerNotFound)
+                {
+                    _blobClient = null;
+                    blobClient = await CreateBlobClientAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    _blobClient = blobClient;
+                    leaseClient = blobClient.GetBlobLeaseClient();
+                }
+
+                await EnsureBlobExistsAsync(blobClient, cancellationToken).ConfigureAwait(false);
+                leaseResponse = await leaseClient
+                    .AcquireAsync(_settings.LeaseDuration, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             success = true;
             _currentLeaseId = leaseResponse.Value.LeaseId;
-            _blobClient = blobClient;
             LogAcquiredLeaseWithIdLeaseId(
                 _blobClient.Uri.GetLeftPart(UriPartial.Path),
                 _currentLeaseId
@@ -187,7 +209,6 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
     protected override ValueTask ResetLeadershipAsync()
     {
         _currentLeaseId = null;
-        _blobClient = null;
         return new ValueTask();
     }
 
@@ -201,8 +222,8 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
             }
 
             return await _settings
-                    .BlobClientFactory(_settings, cancellationToken)
-                    .ConfigureAwait(false)
+                .BlobClientFactory(_settings, cancellationToken)
+                .ConfigureAwait(false)
                 ?? throw new InvalidOperationException("BlobClientFactory returned null.");
         }
 
@@ -210,8 +231,8 @@ public partial class BlobStorageLeaderElection : LeaderElectionBase<BlobStorageS
         {
             var bsc = new BlobServiceClient(_settings.ConnectionString);
             return await BlobStorageServiceBuilderExtensions
-                    .CreateBlobClient(bsc, _settings, cancellationToken)
-                    .ConfigureAwait(false)
+                .CreateBlobClient(bsc, _settings, cancellationToken)
+                .ConfigureAwait(false)
                 ?? throw new InvalidOperationException("CreateBlobClient returned null.");
         }
 
