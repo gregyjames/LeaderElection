@@ -114,7 +114,7 @@ tasks:
       TARGET: '{{.TARGET | default "."}}'
     cmds:
       - task: restore-tools
-      - dotnet csharpier format {{.TARGET}}
+      - dotnet csharpier format "{{.TARGET}}"
 
   format:check:
     desc: Check C# code formatting using CSharpier
@@ -122,7 +122,7 @@ tasks:
       TARGET: '{{.TARGET | default "."}}'
     cmds:
       - task: restore-tools
-      - dotnet csharpier check {{.TARGET}}
+      - dotnet csharpier check "{{.TARGET}}"
 
   build:
     desc: Build the solution
