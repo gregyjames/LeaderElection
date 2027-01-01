@@ -3,21 +3,21 @@
   "isRoot": true,
   "tools": {
     "csharpier": {
-      "version": "1.4.2",
+      "version": "1.4.3",
       "commands": [
         "csharpier"
       ],
       "rollForward": false
     },
     "husky": {
-      "version": "0.9.1",
+      "version": "0.9.2",
       "commands": [
         "husky"
       ],
       "rollForward": false
     },
     "dotnet-reportgenerator-globaltool": {
-      "version": "5.6.3",
+      "version": "5.6.5",
       "commands": [
         "reportgenerator"
       ],
